@@ -1,0 +1,311 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#11141b">
+<title>실시간 구도 코치</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Black+Han+Sans&family=IBM+Plex+Mono:wght@500&family=IBM+Plex+Sans+KR:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+:root{
+  /* layout: 세로 3단. 위는 지금 할 행동 한 줄, 가운데는 뷰파인더, 아래는 셔터. 단일 다크 테마. */
+  color-scheme:dark;
+  --ink:#11141b; --panel:#1b202b; --line:#2e3545; --paper:#eef0f4; --dim:#9aa3b5;
+  --aim:#ffc83d;   /* 고칠 것 */
+  --ok:#5fd3a2;    /* 찍어도 됨 */
+  --display:"Black Han Sans","IBM Plex Sans KR",sans-serif;
+  --body:"IBM Plex Sans KR","Apple SD Gothic Neo","Malgun Gothic",sans-serif;
+  --mono:"IBM Plex Mono",ui-monospace,Menlo,monospace;
+}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{background:var(--ink);color:var(--paper);font:400 16px/1.5 var(--body);-webkit-font-smoothing:antialiased;overflow:hidden;touch-action:manipulation}
+[hidden]{display:none!important}
+button{font:inherit;color:inherit;cursor:pointer}
+button:focus-visible{outline:2px solid var(--paper);outline-offset:3px}
+
+.app{height:100%;display:grid;grid-template-rows:auto 1fr auto}
+
+.banner{padding:12px 16px 10px;min-height:92px;border-bottom:3px solid var(--line)}
+.banner .main{margin:0;font:400 26px/1.2 var(--display);text-wrap:balance}
+.banner .sub{margin:4px 0 0;font-size:14px;color:var(--dim)}
+.banner[data-state="warn"]{border-color:var(--aim)} .banner[data-state="warn"] .main{color:var(--aim)}
+.banner[data-state="ok"]{border-color:var(--ok)}   .banner[data-state="ok"] .main{color:var(--ok)}
+
+.stage{min-height:0;display:grid;place-items:center;container-type:size}
+.shot{--ar:.75;position:relative;aspect-ratio:var(--ar);width:min(100cqw,calc(100cqh*var(--ar)));background:#000;overflow:hidden}
+video{display:block;width:100%;height:100%}
+.thirds,.thirds::before,.thirds::after{position:absolute;inset:0;pointer-events:none}
+.thirds::before,.thirds::after{content:"";border:0 solid rgb(255 255 255/.35)}
+.thirds::before{left:33.333%;right:33.333%;border-width:0 1px}
+.thirds::after{top:33.333%;bottom:33.333%;border-width:1px 0}
+.footline{position:absolute;left:0;right:0;top:93%;border-top:2px dashed var(--aim);pointer-events:none}
+.footline span{position:absolute;right:6px;bottom:4px;font:700 12px/1 var(--body);color:var(--ink);background:var(--aim);padding:3px 5px}
+.box{position:absolute;border:2px solid rgb(255 255 255/.75);box-shadow:0 0 0 1px rgb(0 0 0/.4);pointer-events:none}
+.box.ok{border-color:var(--ok)}
+.level{position:absolute;left:28%;right:28%;top:50%;height:2px;margin-top:-1px;background:var(--paper);box-shadow:0 0 0 1px rgb(0 0 0/.4);pointer-events:none}
+.level.ok{background:var(--ok)}
+.flash{position:absolute;inset:0;background:#fff;opacity:0;pointer-events:none}
+.flash.go{animation:flash .25s ease-out}
+@keyframes flash{from{opacity:.8}to{opacity:0}}
+@media (prefers-reduced-motion:reduce){.flash.go{animation:none}}
+#start{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);background:var(--aim);color:var(--ink);border:0;border-radius:999px;padding:16px 26px;font:700 16px/1 var(--body);white-space:nowrap}
+#start:disabled{opacity:.6}
+
+.bar{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:12px;padding:12px 16px calc(12px + env(safe-area-inset-bottom,0px));border-top:1px solid var(--line)}
+.hud{font:500 12px/1.4 var(--mono);color:var(--dim);letter-spacing:.06em;font-variant-numeric:tabular-nums}
+.hud.r{text-align:right}
+.shutter{width:68px;height:68px;border-radius:50%;border:0;background:var(--aim);box-shadow:0 0 0 4px var(--ink),0 0 0 6px var(--aim);transition:transform .12s,background .2s,box-shadow .2s}
+.shutter.ok{background:var(--ok);box-shadow:0 0 0 4px var(--ink),0 0 0 6px var(--ok)}
+.shutter:active{transform:scale(.93)}
+.shutter:disabled{background:var(--line);box-shadow:0 0 0 4px var(--ink),0 0 0 6px var(--line)}
+
+.review{position:fixed;inset:0;background:var(--ink);display:grid;grid-template-rows:1fr auto;z-index:2}
+.review img{min-height:0;width:100%;height:100%;object-fit:contain}
+.review .row{display:grid;grid-template-columns:1fr 1fr;gap:12px;padding:12px 16px calc(12px + env(safe-area-inset-bottom,0px))}
+.review button{padding:16px;border-radius:999px;border:1px solid var(--line);background:none;font-weight:700}
+.review #save{background:var(--aim);color:var(--ink);border-color:var(--aim)}
+</style>
+</head>
+<body>
+<div class="app">
+  <div class="banner" id="banner" data-state="idle" aria-live="polite">
+    <p class="main" id="main">카메라를 켜면 구도 안내가 시작돼요</p>
+    <p class="sub" id="sub">인물을 비추면 어디로 움직일지 바로 알려 드려요. 영상은 이 기기 안에서만 처리돼요.</p>
+  </div>
+
+  <div class="stage">
+    <div class="shot" id="shot">
+      <video id="video" playsinline muted autoplay></video>
+      <div class="thirds"></div>
+      <div class="footline" id="footline" hidden><span>발끝 선</span></div>
+      <div class="box" id="box" hidden></div>
+      <div class="level" id="level" hidden></div>
+      <div class="flash" id="flash"></div>
+      <button id="start" type="button">카메라 켜기</button>
+    </div>
+  </div>
+
+  <div class="bar">
+    <span class="hud" id="hudL">LEVEL --</span>
+    <button class="shutter" id="shutter" type="button" aria-label="사진 찍기" disabled></button>
+    <span class="hud r" id="hudR">READY</span>
+  </div>
+</div>
+
+<div class="review" id="review" hidden>
+  <img id="still" alt="방금 찍은 사진">
+  <div class="row">
+    <button id="again" type="button">다시 찍기</button>
+    <button id="save" type="button">저장</button>
+  </div>
+</div>
+
+<script type="module">
+const $ = id => document.getElementById(id);
+const video = $('video');
+
+const MP = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14';
+const MODEL = 'https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task';
+
+// 보정값. 실제 폰에서 써 보고 안내가 너무 까다롭거나 느슨하면 여기만 고친다. 좌표는 화면 높이·너비를 1로 본 비율.
+const K = {
+  vis: .5,       // 이 값보다 확실히 보이는 관절만 인물 상자에 넣는다
+  head: .7,      // 눈에서 정수리까지 = (코~어깨 거리) x head
+  footPad: .01,  // 발끝 관절 아래 신발 밑창 여유
+  footMax: .97,  // 발끝이 이보다 아래면 잘린 것
+  footMin: .84,  // 발끝이 이보다 위면 아래가 비는 것
+  headMin: .03,  // 정수리가 이보다 위면 머리 여백 없음
+  small: .35,    // 전신 키가 이보다 작으면 인물이 작음
+  eyeMax: .45,   // 상반신 컷에서 눈이 이보다 아래면 머리 위가 빔
+  edge: .15,     // 인물 중심이 좌우 이 안쪽이면 가장자리
+  tilt: 3,       // 수평 허용 각도(도)
+  hold: 350,     // 같은 판정이 이만큼(ms) 이어져야 문구를 바꾼다
+  every: 80      // 인식 간격(ms)
+};
+
+const TEXT = { // code: [할 일, 방법, 상태]
+  loading: ['인물 인식 준비 중…', '처음 열 때는 몇 초 걸려요.', 'idle'],
+  nomodel: ['인물 인식을 불러오지 못했어요', '격자와 수평선만 보고 찍거나, 연결을 확인하고 새로 고쳐 주세요.', 'idle'],
+  none:    ['인물을 화면에 담아 주세요', '머리와 어깨가 보여야 안내할 수 있어요.', 'idle'],
+  feet:    ['발끝이 잘려요', '한 걸음 물러나거나 폰을 살짝 아래로 숙이세요.', 'warn'],
+  head:    ['머리 위 여백이 없어요', '한 걸음 물러나거나 폰을 살짝 위로 젖히세요.', 'warn'],
+  small:   ['인물이 너무 작아요', '두세 걸음 다가가세요.', 'warn'],
+  low:     ['발끝을 노란 선까지 내리세요', '폰을 허리 높이로 낮추고 렌즈가 살짝 위를 보게 젖히세요.', 'warn'],
+  joint:   ['다리 중간에서 잘려요', '물러나서 발끝까지 담거나, 다가가서 허벅지에서 자르세요.', 'warn'],
+  room:    ['머리 위가 너무 비었어요', '폰을 아래로 숙여 눈을 위쪽 가로선에 맞추세요.', 'warn'],
+  edge:    ['인물이 가장자리에 붙었어요', '가운데나 세로선 쪽으로 오게 폰을 돌리세요.', 'warn'],
+  tilt:    ['수평이 기울었어요', '가운데 선이 초록이 될 때까지 폰을 돌리세요.', 'warn'],
+  ok:      ['좋아요, 지금 찍으세요', '이 구도 그대로 셔터를 누르세요.', 'ok']
+};
+const TYPE = {full: '전신', cut: '다리 잘림', half: '반신', bust: '상반신'};
+
+// 관절 33개(MediaPipe Pose) -> 지금 가장 먼저 고칠 것 하나.
+// ponytail: 규칙 기반이라 배경, 역광, 포즈는 못 본다. 필요해지면 찍은 컷을 AI 코치로 넘기는 흐름을 붙인다.
+function advise(lm) {
+  if (!lm) return {code: 'none'};
+  const inF = i => lm[i].visibility > K.vis && lm[i].x > 0 && lm[i].x < 1 && lm[i].y > 0 && lm[i].y < 1;
+  if (!inF(0) && !inF(11) && !inF(12)) return {code: 'none'};
+  const maxY = (...i) => Math.max(...i.map(k => lm[k].y));
+  const shY = (lm[11].y + lm[12].y) / 2;
+  const top = Math.min(...[0, 1, 2, 3, 4, 5, 6, 7, 8].map(i => lm[i].y)) - (shY - lm[0].y) * K.head;
+  const eyeY = (lm[2].y + lm[5].y) / 2;
+  // 가려진 발목도 화면 안으로 추정되면 전신으로 본다(긴 치마). 화면 밖은 모델이 1보다 큰 y로 내보낸다.
+  const type = maxY(27, 28) < .99 ? 'full' : maxY(25, 26) < 1.06 ? 'cut' : maxY(23, 24) < .97 ? 'half' : 'bust';
+  const bottom = type === 'full' ? maxY(27, 28, 29, 30, 31, 32) + K.footPad : 1;
+  const xs = lm.filter((_, i) => inF(i)).map(p => p.x), x0 = Math.min(...xs), x1 = Math.max(...xs);
+  const y0 = Math.max(0, top), box = {x: x0, y: y0, w: x1 - x0, h: Math.min(1, bottom) - y0};
+  const r = code => ({code, type, box});
+  if (type === 'cut') return r('joint');
+  if (type === 'full') {
+    if (bottom > K.footMax) return r('feet');
+    if (top < K.headMin) return r('head');
+    if (bottom - top < K.small) return r('small');
+    if (bottom < K.footMin) return r('low');
+  } else {
+    if (top < K.headMin) return r('head');
+    if (eyeY > K.eyeMax) return r('room');
+  }
+  const cx = (x0 + x1) / 2;
+  if (cx < K.edge || cx > 1 - K.edge) return r('edge');
+  return r('ok');
+}
+
+{ // 자체 점검: 서 있는 사람 모형으로 판정을 확인한다
+  const fig = (top, bottom, cx = .5) => {
+    const H = bottom - top, at = f => ({x: cx, y: top + f * H, visibility: .9});
+    const lm = Array.from({length: 33}, () => at(.3));
+    for (let i = 0; i <= 10; i++) lm[i] = at(i === 0 ? .07 : .055);
+    [[11, .18], [12, .18], [23, .52], [24, .52], [25, .75], [26, .75], [27, .93], [28, .93], [29, .96], [30, .96], [31, .99], [32, .99]]
+      .forEach(([i, f]) => lm[i] = at(f));
+    lm[11].x = cx - .08; lm[12].x = cx + .08;
+    return lm;
+  };
+  const t = (lm, want) => console.assert(advise(lm).code === want, 'advise', want, advise(lm).code);
+  t(null, 'none'); t(fig(.1, .93), 'ok'); t(fig(.3, .99), 'feet'); t(fig(.1, 1.2), 'joint');
+  t(fig(.62, .93), 'small'); t(fig(.3, .75), 'low'); t(fig(.1, .93, .08), 'edge'); t(fig(.4, 2.5), 'room');
+}
+
+// 수평: 중력 방향으로 폰이 돌아간 각도. iOS는 부호가 반대지만 90도 단위로 접으면 같은 값이 된다.
+let tilt = 0, hasTilt = false;
+function onMotion(e) {
+  const g = e.accelerationIncludingGravity;
+  if (!g || g.x == null || Math.hypot(g.x, g.y) < 3) return;   // 폰이 거의 누워 있으면 각도가 의미 없다
+  let r = Math.atan2(g.x, g.y) * 180 / Math.PI;
+  r = ((r % 90) + 90) % 90; if (r > 45) r -= 90;
+  tilt += (r - tilt) * .2; hasTilt = true;
+  const ok = Math.abs(tilt) <= 1.5;
+  $('level').hidden = false;
+  $('level').style.transform = `rotate(${tilt.toFixed(1)}deg)`;
+  $('level').classList.toggle('ok', ok);
+  $('hudL').textContent = 'LEVEL ' + (tilt > 0 ? '+' : '') + tilt.toFixed(0) + '°';
+}
+async function motion() {
+  try {
+    if (typeof DeviceMotionEvent === 'undefined') return;
+    if (typeof DeviceMotionEvent.requestPermission === 'function' && await DeviceMotionEvent.requestPermission() !== 'granted') return;
+    addEventListener('devicemotion', onMotion);
+  } catch {}
+}
+
+let pose = null, poseState = 'loading';
+async function loadPose() {
+  try {
+    const {PoseLandmarker, FilesetResolver} = await import(MP + '/vision_bundle.mjs');
+    const files = await FilesetResolver.forVisionTasks(MP + '/wasm');
+    const make = delegate => PoseLandmarker.createFromOptions(files, {
+      baseOptions: {modelAssetPath: MODEL, delegate}, runningMode: 'VIDEO', numPoses: 1
+    });
+    pose = await make('GPU').catch(() => make('CPU'));
+  } catch (e) { console.error(e); poseState = 'nomodel'; }
+}
+
+let cur = '', cand = '', since = 0, last = 0;
+function show(a, now) {
+  if (a.code !== cand) { cand = a.code; since = now; }
+  if (a.code !== cur && (now - since > K.hold || !cur)) {
+    cur = a.code;
+    const [main, sub, state] = TEXT[cur];
+    $('main').textContent = main; $('sub').textContent = sub; $('banner').dataset.state = state;
+    $('shutter').classList.toggle('ok', state === 'ok');
+    if (state === 'ok') navigator.vibrate?.(30);
+  }
+  const b = a.box, el = $('box');
+  el.hidden = !b;
+  if (b) {
+    Object.assign(el.style, {left: b.x * 100 + '%', top: b.y * 100 + '%', width: b.w * 100 + '%', height: b.h * 100 + '%'});
+    el.classList.toggle('ok', a.code === 'ok');
+  }
+  $('footline').hidden = a.type !== 'full';
+  $('hudR').textContent = TYPE[a.type] ?? (pose ? '인물 없음' : 'READY');
+}
+function frame(now) {
+  requestAnimationFrame(frame);
+  if (video.readyState < 2 || now - last < K.every || !$('review').hidden) return;
+  last = now;
+  let a = {code: poseState};
+  if (pose) {
+    try { a = advise(pose.detectForVideo(video, now).landmarks[0]); }
+    catch (e) { console.error(e); pose = null; poseState = 'nomodel'; a = {code: 'nomodel'}; }
+  }
+  if (a.code === 'ok' && hasTilt && Math.abs(tilt) > K.tilt) a = {...a, code: 'tilt'};
+  show(a, now);
+}
+
+const CAM_ERR = {
+  insecure: ['HTTPS 주소에서만 카메라를 쓸 수 있어요', '주소가 https:// 로 시작하는지 확인해 주세요.'],
+  NotAllowedError: ['카메라 권한이 꺼져 있어요', '브라우저의 사이트 설정에서 카메라를 허용한 뒤 다시 눌러 주세요.'],
+  NotFoundError: ['카메라를 찾지 못했어요', '카메라가 있는 기기에서 열어 주세요.'],
+  NotReadableError: ['다른 앱이 카메라를 쓰고 있어요', '카메라를 쓰는 앱을 닫고 다시 눌러 주세요.']
+};
+function camFail(name) {
+  const [main, sub] = CAM_ERR[name] ?? ['카메라를 켜지 못했어요', '잠시 뒤 다시 눌러 주세요.'];
+  $('main').textContent = main; $('sub').textContent = sub; $('banner').dataset.state = 'warn';
+  $('start').disabled = false; $('start').textContent = '다시 시도';
+}
+$('start').onclick = async () => {
+  $('start').disabled = true;
+  motion();   // iOS는 탭한 그 순간에 요청해야 권한 창이 뜬다
+  if (!navigator.mediaDevices?.getUserMedia) return camFail('insecure');
+  try {
+    // ponytail: 저장되는 사진은 영상 프레임 해상도다. 더 큰 사진이 필요하면 ImageCapture.takePhoto를 쓰되 화각이 미리보기와 달라질 수 있다.
+    video.srcObject = await navigator.mediaDevices.getUserMedia({
+      audio: false, video: {facingMode: {ideal: 'environment'}, width: {ideal: 3840}, height: {ideal: 2160}}
+    });
+    await video.play();
+  } catch (e) { return camFail(e.name); }
+  $('start').hidden = true; $('shutter').disabled = false;
+  $('banner').dataset.state = 'idle';
+  requestAnimationFrame(frame);
+  loadPose();
+};
+const fit = () => video.videoWidth && $('shot').style.setProperty('--ar', video.videoWidth / video.videoHeight);
+video.addEventListener('loadedmetadata', fit); video.addEventListener('resize', fit);
+
+let blob = null;
+$('shutter').onclick = () => {
+  const c = document.createElement('canvas'); c.width = video.videoWidth; c.height = video.videoHeight;
+  c.getContext('2d').drawImage(video, 0, 0);
+  $('flash').classList.remove('go'); void $('flash').offsetWidth; $('flash').classList.add('go');
+  c.toBlob(b => {
+    if (!b) return;
+    blob = b;
+    if ($('still').src) URL.revokeObjectURL($('still').src);
+    $('still').src = URL.createObjectURL(b);
+    $('review').hidden = false;
+  }, 'image/jpeg', .92);
+};
+$('again').onclick = () => { $('review').hidden = true; };
+$('save').onclick = async () => {
+  const file = new File([blob], `photo-${Date.now()}.jpg`, {type: 'image/jpeg'});
+  // 폰에서는 공유 시트의 "이미지 저장"이 사진 앱으로 들어가는 유일한 길이다
+  if (matchMedia('(pointer:coarse)').matches && navigator.canShare?.({files: [file]})) {
+    try { await navigator.share({files: [file]}); } catch {}
+  } else {
+    const a = document.createElement('a'); a.href = $('still').src; a.download = file.name; a.click();
+  }
+};
+</script>
+</body>
+</html>
