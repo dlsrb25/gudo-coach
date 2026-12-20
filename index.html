@@ -28,7 +28,7 @@ button:focus-visible{outline:2px solid var(--paper);outline-offset:3px}
 .app{height:100%;display:grid;grid-template-rows:auto 1fr auto}
 
 .banner{padding:12px 16px 10px;min-height:92px;border-bottom:3px solid var(--line)}
-.banner .main{margin:0;font:400 26px/1.2 var(--display);text-wrap:balance}
+.banner .main{margin:0;font:400 26px/1.2 var(--display);text-wrap:balance;word-break:keep-all}
 .banner .sub{margin:4px 0 0;font-size:14px;color:var(--dim)}
 .banner[data-state="warn"]{border-color:var(--aim)} .banner[data-state="warn"] .main{color:var(--aim)}
 .banner[data-state="ok"]{border-color:var(--ok)}   .banner[data-state="ok"] .main{color:var(--ok)}
@@ -36,16 +36,21 @@ button:focus-visible{outline:2px solid var(--paper);outline-offset:3px}
 .stage{min-height:0;display:grid;place-items:center;container-type:size}
 .shot{--ar:.75;position:relative;aspect-ratio:var(--ar);width:min(100cqw,calc(100cqh*var(--ar)));background:#000;overflow:hidden}
 video{display:block;width:100%;height:100%}
+.mirror video{transform:scaleX(-1)}
 .thirds,.thirds::before,.thirds::after{position:absolute;inset:0;pointer-events:none}
 .thirds::before,.thirds::after{content:"";border:0 solid rgb(255 255 255/.35)}
 .thirds::before{left:33.333%;right:33.333%;border-width:0 1px}
 .thirds::after{top:33.333%;bottom:33.333%;border-width:1px 0}
-.footline{position:absolute;left:0;right:0;top:93%;border-top:2px dashed var(--aim);pointer-events:none}
-.footline span{position:absolute;right:6px;bottom:4px;font:700 12px/1 var(--body);color:var(--ink);background:var(--aim);padding:3px 5px}
+.footline,.hline{position:absolute;left:0;right:0;pointer-events:none}
+.footline{top:93%;border-top:2px dashed var(--aim)}
+.hline{border-top:2px dashed var(--paper)}
+.footline span,.hline span{position:absolute;right:6px;bottom:4px;font:700 12px/1 var(--body);color:var(--ink);background:var(--aim);padding:3px 5px}
+.hline span{background:var(--paper)}
 .box{position:absolute;border:2px solid rgb(255 255 255/.75);box-shadow:0 0 0 1px rgb(0 0 0/.4);pointer-events:none}
 .box.ok{border-color:var(--ok)}
 .level{position:absolute;left:28%;right:28%;top:50%;height:2px;margin-top:-1px;background:var(--paper);box-shadow:0 0 0 1px rgb(0 0 0/.4);pointer-events:none}
 .level.ok{background:var(--ok)}
+.hud{position:absolute;left:8px;top:8px;font:500 12px/1 var(--mono);letter-spacing:.06em;font-variant-numeric:tabular-nums;background:rgb(0 0 0/.55);padding:5px 7px;pointer-events:none}
 .flash{position:absolute;inset:0;background:#fff;opacity:0;pointer-events:none}
 .flash.go{animation:flash .25s ease-out}
 @keyframes flash{from{opacity:.8}to{opacity:0}}
@@ -54,8 +59,9 @@ video{display:block;width:100%;height:100%}
 #start:disabled{opacity:.6}
 
 .bar{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:12px;padding:12px 16px calc(12px + env(safe-area-inset-bottom,0px));border-top:1px solid var(--line)}
-.hud{font:500 12px/1.4 var(--mono);color:var(--dim);letter-spacing:.06em;font-variant-numeric:tabular-nums}
-.hud.r{text-align:right}
+.side{justify-self:start;background:none;border:1px solid var(--line);border-radius:999px;padding:11px 14px;font:500 14px/1.2 var(--body);white-space:nowrap}
+.side.r{justify-self:end}
+.side:disabled{color:var(--dim);opacity:.6}
 .shutter{width:68px;height:68px;border-radius:50%;border:0;background:var(--aim);box-shadow:0 0 0 4px var(--ink),0 0 0 6px var(--aim);transition:transform .12s,background .2s,box-shadow .2s}
 .shutter.ok{background:var(--ok);box-shadow:0 0 0 4px var(--ink),0 0 0 6px var(--ok)}
 .shutter:active{transform:scale(.93)}
@@ -72,7 +78,7 @@ video{display:block;width:100%;height:100%}
 <div class="app">
   <div class="banner" id="banner" data-state="idle" aria-live="polite">
     <p class="main" id="main">카메라를 켜면 구도 안내가 시작돼요</p>
-    <p class="sub" id="sub">인물을 비추면 어디로 움직일지 바로 알려 드려요. 영상은 이 기기 안에서만 처리돼요.</p>
+    <p class="sub" id="sub">인물, 음식, 풍경을 알아서 구분해 안내해요. 영상은 이 기기 안에서만 처리돼요.</p>
   </div>
 
   <div class="stage">
@@ -80,17 +86,19 @@ video{display:block;width:100%;height:100%}
       <video id="video" playsinline muted autoplay></video>
       <div class="thirds"></div>
       <div class="footline" id="footline" hidden><span>발끝 선</span></div>
+      <div class="hline" id="hline" hidden><span>수평선</span></div>
       <div class="box" id="box" hidden></div>
       <div class="level" id="level" hidden></div>
+      <span class="hud" id="hud" hidden></span>
       <div class="flash" id="flash"></div>
       <button id="start" type="button">카메라 켜기</button>
     </div>
   </div>
 
   <div class="bar">
-    <span class="hud" id="hudL">LEVEL --</span>
+    <button class="side" id="flip" type="button" disabled>전면으로</button>
     <button class="shutter" id="shutter" type="button" aria-label="사진 찍기" disabled></button>
-    <span class="hud r" id="hudR">READY</span>
+    <button class="side r" id="mode" type="button" aria-label="촬영 대상 바꾸기" disabled>자동</button>
   </div>
 </div>
 
@@ -107,7 +115,11 @@ const $ = id => document.getElementById(id);
 const video = $('video');
 
 const MP = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14';
-const MODEL = 'https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task';
+const MODELS = 'https://storage.googleapis.com/mediapipe-models/';
+const POSE_MODEL = MODELS + 'pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task';
+const OBJ_MODEL = MODELS + 'object_detector/efficientdet_lite0/float16/1/efficientdet_lite0.tflite';
+// ponytail: 음식 판단은 COCO 80종 인식기라 접시와 한식 반찬은 잘 못 잡는다. 놓치는 일이 잦으면 음식 전용 분류 모델로 바꾼다. 그 전까지는 오른쪽 아래 버튼으로 직접 고른다.
+const FOOD = new Set(['bowl', 'cup', 'wine glass', 'banana', 'apple', 'sandwich', 'orange', 'broccoli', 'carrot', 'hot dog', 'pizza', 'donut', 'cake']);
 
 // 보정값. 실제 폰에서 써 보고 안내가 너무 까다롭거나 느슨하면 여기만 고친다. 좌표는 화면 높이·너비를 1로 본 비율.
 const K = {
@@ -119,44 +131,80 @@ const K = {
   headMin: .03,  // 정수리가 이보다 위면 머리 여백 없음
   small: .35,    // 전신 키가 이보다 작으면 인물이 작음
   eyeMax: .45,   // 상반신 컷에서 눈이 이보다 아래면 머리 위가 빔
-  edge: .15,     // 인물 중심이 좌우 이 안쪽이면 가장자리
+  edge: .15,     // 한 사람: 중심이 좌우 이 안쪽이면 가장자리
+  gcut: .03,     // 두 사람: 묶음이 좌우 이 안쪽에 닿으면 잘린 것
+  gap: .15,      // 두 사람 사이 빈틈이 이보다 넓으면 멀다
+  uneven: 1.6,   // 두 사람 얼굴 크기 비가 이보다 크면 한 사람이 너무 크다
+  side: .3,      // 두 사람 묶음 중심이 좌우 이 안쪽이면 쏠림
+  fcut: .02,     // 음식 상자가 가장자리 이 안쪽에 닿으면 잘린 것
+  fsmall: .1,    // 음식 상자 넓이가 이보다 작으면 작다
+  foff: .22,     // 음식 중심이 화면 중심에서 이보다 멀면 치우침
+  flatNear: 30, flatOk: 6,   // 폰이 눕힌 자세에서 이 각도(도) 사이면 "완전히 눕혀 주세요"
+  hmid: .07,     // 수평선이 화면 중앙에서 이 안쪽이면 정중앙
+  hEdge: 14,     // 수평선으로 볼 밝기 차(0~255)
   tilt: 3,       // 수평 허용 각도(도)
   hold: 350,     // 같은 판정이 이만큼(ms) 이어져야 문구를 바꾼다
-  every: 80      // 인식 간격(ms)
+  every: 80,     // 인물 인식 간격(ms)
+  slow: 300,     // 음식·수평선 인식 간격(ms)
+  sticky: 1200   // 음식이 안 보여도 이 시간(ms)은 음식 모드를 유지
 };
 
 const TEXT = { // code: [할 일, 방법, 상태]
-  loading: ['인물 인식 준비 중…', '처음 열 때는 몇 초 걸려요.', 'idle'],
-  nomodel: ['인물 인식을 불러오지 못했어요', '격자와 수평선만 보고 찍거나, 연결을 확인하고 새로 고쳐 주세요.', 'idle'],
+  loading: ['인식 준비 중…', '처음 열 때는 몇 초 걸려요.', 'idle'],
+  nomodel: ['인식 기능을 불러오지 못했어요', '격자와 수평선만 보고 찍거나, 연결을 확인하고 새로 고쳐 주세요.', 'idle'],
   none:    ['인물을 화면에 담아 주세요', '머리와 어깨가 보여야 안내할 수 있어요.', 'idle'],
   feet:    ['발끝이 잘려요', '한 걸음 물러나거나 폰을 살짝 아래로 숙이세요.', 'warn'],
-  head:    ['머리 위 여백이 없어요', '한 걸음 물러나거나 폰을 살짝 위로 젖히세요.', 'warn'],
+  head:    ['머리 위 여백이 없어요', '폰을 더 멀리 하거나 살짝 위로 젖히세요.', 'warn'],
   small:   ['인물이 너무 작아요', '두세 걸음 다가가세요.', 'warn'],
   low:     ['발끝을 노란 선까지 내리세요', '폰을 허리 높이로 낮추고 렌즈가 살짝 위를 보게 젖히세요.', 'warn'],
   joint:   ['다리 중간에서 잘려요', '물러나서 발끝까지 담거나, 다가가서 허벅지에서 자르세요.', 'warn'],
   room:    ['머리 위가 너무 비었어요', '폰을 아래로 숙여 눈을 위쪽 가로선에 맞추세요.', 'warn'],
   edge:    ['인물이 가장자리에 붙었어요', '가운데나 세로선 쪽으로 오게 폰을 돌리세요.', 'warn'],
-  tilt:    ['수평이 기울었어요', '가운데 선이 초록이 될 때까지 폰을 돌리세요.', 'warn'],
-  ok:      ['좋아요, 지금 찍으세요', '이 구도 그대로 셔터를 누르세요.', 'ok']
+  gcut:    ['한 사람이 가장자리에서 잘려요', '폰을 더 멀리 들거나 서로 붙어 서세요.', 'warn'],
+  gap:     ['둘 사이가 멀어요', '어깨가 닿을 만큼 붙어 서세요.', 'warn'],
+  uneven:  ['한 사람 얼굴이 훨씬 커요', '머리를 나란히 맞추고 폰에서 같은 거리에 서세요.', 'warn'],
+  side:    ['둘이 한쪽으로 쏠렸어요', '두 사람이 화면 가운데에 오게 폰을 돌리세요.', 'warn'],
+  ok:      ['좋아요, 지금 찍으세요', '이 구도 그대로 셔터를 누르세요.', 'ok'],
+  fnone:   ['음식을 화면에 담아 주세요', '그릇과 컵을 인식해요. 인식이 안 되면 격자를 보고 직접 잡아 주세요.', 'idle'],
+  flat:    ['폰을 완전히 눕혀 주세요', '바로 위에서 찍을 때는 폰이 식탁과 평행해야 그릇이 동그랗게 나와요.', 'warn'],
+  fcut:    ['그릇이 어중간하게 잘려요', '조금 물러나 그릇을 다 담으세요.', 'warn'],
+  fsmall:  ['음식이 작게 보여요', '더 가까이 다가가세요.', 'warn'],
+  fcenter: ['음식이 한쪽으로 치우쳤어요', '그릇이 가운데에 오게 폰을 옮기세요.', 'warn'],
+  fok:     ['맛있어 보여요, 지금 찍으세요', '이 구도 그대로 셔터를 누르세요.', 'ok'],
+  hmid:    ['수평선이 정중앙에 있어요', '하늘이 멋지면 아래 가로선에, 땅이나 바다가 멋지면 위 가로선에 맞추세요.', 'warn'],
+  sok:     ['좋아요, 지금 찍으세요', '주인공이 될 것을 선이 만나는 네 점 중 하나에 놓아 보세요.', 'ok'],
+  tilt:    ['수평이 기울었어요', '가운데 선이 초록이 될 때까지 폰을 돌리세요.', 'warn']
 };
+const NAME = {auto: '자동', person: '인물', food: '음식', scene: '풍경'};
 const TYPE = {full: '전신', cut: '다리 잘림', half: '반신', bust: '상반신'};
 
-// 관절 33개(MediaPipe Pose) -> 지금 가장 먼저 고칠 것 하나.
-// ponytail: 규칙 기반이라 배경, 역광, 포즈는 못 본다. 필요해지면 찍은 컷을 AI 코치로 넘기는 흐름을 붙인다.
-function advise(lm) {
-  if (!lm) return {code: 'none'};
+// ── 인물 ─────────────────────────────────────────────
+// 관절 33개(MediaPipe Pose) -> 한 사람의 치수. 머리와 어깨가 안 보이면 null.
+function measure(lm) {
   const inF = i => lm[i].visibility > K.vis && lm[i].x > 0 && lm[i].x < 1 && lm[i].y > 0 && lm[i].y < 1;
-  if (!inF(0) && !inF(11) && !inF(12)) return {code: 'none'};
+  if (!inF(0) && !inF(11) && !inF(12)) return null;
   const maxY = (...i) => Math.max(...i.map(k => lm[k].y));
   const shY = (lm[11].y + lm[12].y) / 2;
   const top = Math.min(...[0, 1, 2, 3, 4, 5, 6, 7, 8].map(i => lm[i].y)) - (shY - lm[0].y) * K.head;
-  const eyeY = (lm[2].y + lm[5].y) / 2;
   // 가려진 발목도 화면 안으로 추정되면 전신으로 본다(긴 치마). 화면 밖은 모델이 1보다 큰 y로 내보낸다.
   const type = maxY(27, 28) < .99 ? 'full' : maxY(25, 26) < 1.06 ? 'cut' : maxY(23, 24) < .97 ? 'half' : 'bust';
-  const bottom = type === 'full' ? maxY(27, 28, 29, 30, 31, 32) + K.footPad : 1;
-  const xs = lm.filter((_, i) => inF(i)).map(p => p.x), x0 = Math.min(...xs), x1 = Math.max(...xs);
+  const xs = lm.filter((_, i) => inF(i)).map(p => p.x);
+  return {
+    top, type, eyeY: (lm[2].y + lm[5].y) / 2,
+    bottom: type === 'full' ? maxY(27, 28, 29, 30, 31, 32) + K.footPad : 1,
+    x0: Math.min(...xs), x1: Math.max(...xs),
+    face: Math.hypot(lm[7].x - lm[8].x, lm[7].y - lm[8].y)   // 귀와 귀 사이 = 얼굴 크기
+  };
+}
+// 한 명 또는 두 명 -> 지금 가장 먼저 고칠 것 하나.
+// ponytail: 규칙 기반이라 배경, 역광, 포즈는 못 본다. 필요해지면 찍은 컷을 AI 코치로 넘기는 흐름을 붙인다.
+function advisePeople(ps) {
+  if (!ps.length) return {code: 'none'};
+  const top = Math.min(...ps.map(p => p.top)), bottom = Math.max(...ps.map(p => p.bottom));
+  const x0 = Math.min(...ps.map(p => p.x0)), x1 = Math.max(...ps.map(p => p.x1)), cx = (x0 + x1) / 2;
+  const type = ps.some(p => p.type === 'cut') ? 'cut' : ps.every(p => p.type === 'full') ? 'full' : ps.some(p => p.type === 'half') ? 'half' : 'bust';
   const y0 = Math.max(0, top), box = {x: x0, y: y0, w: x1 - x0, h: Math.min(1, bottom) - y0};
-  const r = code => ({code, type, box});
+  const r = code => ({code, type, box, n: ps.length});
   if (type === 'cut') return r('joint');
   if (type === 'full') {
     if (bottom > K.footMax) return r('feet');
@@ -165,41 +213,101 @@ function advise(lm) {
     if (bottom < K.footMin) return r('low');
   } else {
     if (top < K.headMin) return r('head');
-    if (eyeY > K.eyeMax) return r('room');
+    if (ps.reduce((s, p) => s + p.eyeY, 0) / ps.length > K.eyeMax) return r('room');
   }
-  const cx = (x0 + x1) / 2;
-  if (cx < K.edge || cx > 1 - K.edge) return r('edge');
+  if (ps.length > 1) {
+    if (x0 < K.gcut || x1 > 1 - K.gcut) return r('gcut');
+    const [a, b] = [...ps].sort((p, q) => p.x0 - q.x0);
+    if (b.x0 - a.x1 > K.gap) return r('gap');
+    const small = Math.min(a.face, b.face);
+    if (small > 0 && Math.max(a.face, b.face) / small > K.uneven) return r('uneven');
+    if (cx < K.side || cx > 1 - K.side) return r('side');
+  } else if (cx < K.edge || cx > 1 - K.edge) return r('edge');
   return r('ok');
 }
 
-{ // 자체 점검: 서 있는 사람 모형으로 판정을 확인한다
-  const fig = (top, bottom, cx = .5) => {
+// ── 음식 ─────────────────────────────────────────────
+// bs: 음식 상자들 {x,y,w,h}. flat: 폰이 눕힌 자세에서 벗어난 각도(도), 센서가 없으면 null.
+function adviseFood(bs, flat) {
+  const main = bs.reduce((m, b) => !m || b.w * b.h > m.w * m.h ? b : m, null);   // 가장 큰 그릇이 주인공
+  const r = code => ({code, box: main});
+  if (flat != null && flat > K.flatOk && flat < K.flatNear) return r('flat');
+  if (!main) return {code: 'fnone'};
+  if (main.x < K.fcut || main.y < K.fcut || main.x + main.w > 1 - K.fcut || main.y + main.h > 1 - K.fcut) return r('fcut');
+  if (bs.length < 3 && main.w * main.h < K.fsmall) return r('fsmall');
+  if (bs.length === 1 && (Math.abs(main.x + main.w / 2 - .5) > K.foff || Math.abs(main.y + main.h / 2 - .5) > K.foff)) return r('fcenter');
+  return r('fok');
+}
+
+// ── 풍경 ─────────────────────────────────────────────
+// 줄마다 평균 밝기를 내고 위아래 밝기 차가 가장 큰 줄을 수평선으로 본다. 0~1 높이, 뚜렷한 선이 없으면 null.
+// ponytail: 기울지 않은 뚜렷한 수평선(바다, 들판)만 잡는다. 산 능선이나 도시 스카이라인까지 보려면 선 검출로 바꾼다.
+function horizonRow(px, w, h) {
+  const L = new Float32Array(h);
+  for (let y = 0; y < h; y++) {
+    let s = 0;
+    for (let x = 0; x < w; x++) { const i = (y * w + x) * 4; s += px[i] * .3 + px[i + 1] * .59 + px[i + 2] * .11; }
+    L[y] = s / w;
+  }
+  let best = 0, at = -1; const g = [];
+  for (let y = 2; y < h - 2; y++) {
+    const d = Math.abs(L[y + 2] - L[y - 2]); g.push(d);
+    if (y > h * .15 && y < h * .85 && d > best) { best = d; at = y; }
+  }
+  const med = [...g].sort((a, b) => a - b)[g.length >> 1];
+  return best > K.hEdge && best > med * 3 ? at / h : null;
+}
+function adviseScene(h) {
+  return {code: h != null && Math.abs(h - .5) < K.hmid ? 'hmid' : 'sok', hline: h};
+}
+
+{ // 자체 점검: 사람 모형, 음식 상자, 줄무늬 그림으로 판정을 확인한다
+  const fig = (top, bottom, cx = .5, half = .08) => {
     const H = bottom - top, at = f => ({x: cx, y: top + f * H, visibility: .9});
     const lm = Array.from({length: 33}, () => at(.3));
     for (let i = 0; i <= 10; i++) lm[i] = at(i === 0 ? .07 : .055);
     [[11, .18], [12, .18], [23, .52], [24, .52], [25, .75], [26, .75], [27, .93], [28, .93], [29, .96], [30, .96], [31, .99], [32, .99]]
       .forEach(([i, f]) => lm[i] = at(f));
-    lm[11].x = cx - .08; lm[12].x = cx + .08;
+    lm[11].x = cx - half; lm[12].x = cx + half; lm[7].x = cx - half / 2; lm[8].x = cx + half / 2;
     return lm;
   };
-  const t = (lm, want) => console.assert(advise(lm).code === want, 'advise', want, advise(lm).code);
-  t(null, 'none'); t(fig(.1, .93), 'ok'); t(fig(.3, .99), 'feet'); t(fig(.1, 1.2), 'joint');
-  t(fig(.62, .93), 'small'); t(fig(.3, .75), 'low'); t(fig(.1, .93, .08), 'edge'); t(fig(.4, 2.5), 'room');
+  const is = (got, want) => console.assert(got === want, 'advise: want', want, 'got', got);
+  const p = (...figs) => advisePeople(figs.map(measure).filter(Boolean)).code;
+  is(advisePeople([]).code, 'none'); is(p(fig(.1, .93)), 'ok'); is(p(fig(.3, .99)), 'feet'); is(p(fig(.1, 1.2)), 'joint');
+  is(p(fig(.62, .93)), 'small'); is(p(fig(.3, .75)), 'low'); is(p(fig(.1, .93, .08)), 'edge'); is(p(fig(.4, 2.5)), 'room');
+  is(p(fig(.1, 2.2, .4), fig(.1, 2.2, .6)), 'ok');                 // 나란히 선 커플 셀카
+  is(p(fig(.1, 2.2, .2), fig(.1, 2.2, .8)), 'gap');
+  is(p(fig(.1, 2.2, .4, .05), fig(.1, 2.2, .6, .1)), 'uneven');
+  is(p(fig(.1, 2.2, .15), fig(.1, 2.2, .35)), 'side');
+  is(p(fig(.1, 2.2, .1, .09), fig(.1, 2.2, .3)), 'gcut');
+  const f = (bs, flat = null) => adviseFood(bs, flat).code;
+  is(f([]), 'fnone'); is(f([{x: .25, y: .25, w: .5, h: .5}]), 'fok'); is(f([{x: 0, y: .25, w: .5, h: .5}]), 'fcut');
+  is(f([{x: .4, y: .4, w: .2, h: .2}]), 'fsmall'); is(f([{x: .05, y: .05, w: .4, h: .4}]), 'fcenter');
+  is(f([{x: .25, y: .25, w: .5, h: .5}], 15), 'flat'); is(f([{x: .25, y: .25, w: .5, h: .5}], 2), 'fok');
+  const img = (w, h, edge) => { const px = new Uint8ClampedArray(w * h * 4); for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) px.fill(edge == null ? 120 : y < edge ? 200 : 40, (y * w + x) * 4, (y * w + x) * 4 + 3); return px; };
+  is(adviseScene(horizonRow(img(8, 40, 20), 8, 40)).code, 'hmid');
+  is(adviseScene(horizonRow(img(8, 40, 12), 8, 40)).code, 'sok');
+  is(horizonRow(img(8, 40, null), 8, 40), null);
 }
 
-// 수평: 중력 방향으로 폰이 돌아간 각도. iOS는 부호가 반대지만 90도 단위로 접으면 같은 값이 된다.
-let tilt = 0, hasTilt = false;
+// ── 기울기 센서 ───────────────────────────────────────
+// roll: 폰을 세운 채 좌우로 돌아간 각도. iOS는 부호가 반대지만 90도 단위로 접으면 같은 값이 된다.
+// flat: 완전히 눕힌 자세(0)에서 벗어난 각도. 세우면 90.
+const sens = {roll: 0, rollOk: false, flat: null};
 function onMotion(e) {
   const g = e.accelerationIncludingGravity;
-  if (!g || g.x == null || Math.hypot(g.x, g.y) < 3) return;   // 폰이 거의 누워 있으면 각도가 의미 없다
-  let r = Math.atan2(g.x, g.y) * 180 / Math.PI;
-  r = ((r % 90) + 90) % 90; if (r > 45) r -= 90;
-  tilt += (r - tilt) * .2; hasTilt = true;
-  const ok = Math.abs(tilt) <= 1.5;
-  $('level').hidden = false;
-  $('level').style.transform = `rotate(${tilt.toFixed(1)}deg)`;
-  $('level').classList.toggle('ok', ok);
-  $('hudL').textContent = 'LEVEL ' + (tilt > 0 ? '+' : '') + tilt.toFixed(0) + '°';
+  if (!g || g.x == null) return;
+  const xy = Math.hypot(g.x, g.y), flat = Math.atan2(xy, Math.abs(g.z)) * 180 / Math.PI;
+  sens.flat = sens.flat == null ? flat : sens.flat + (flat - sens.flat) * .2;
+  sens.rollOk = xy >= 3;   // 폰이 거의 누워 있으면 좌우 기울기는 의미가 없다
+  if (sens.rollOk) {
+    let r = Math.atan2(g.x, g.y) * 180 / Math.PI;
+    r = ((r % 90) + 90) % 90; if (r > 45) r -= 90;
+    sens.roll += (r - sens.roll) * .2;
+  }
+  $('level').hidden = !sens.rollOk;
+  $('level').style.transform = `rotate(${sens.roll.toFixed(1)}deg)`;
+  $('level').classList.toggle('ok', Math.abs(sens.roll) <= 1.5);
 }
 async function motion() {
   try {
@@ -209,19 +317,56 @@ async function motion() {
   } catch {}
 }
 
-let pose = null, poseState = 'loading';
-async function loadPose() {
+// ── 인식 모델 ─────────────────────────────────────────
+let pose = null, det = null, modelState = 'loading';
+async function loadModels() {
   try {
-    const {PoseLandmarker, FilesetResolver} = await import(MP + '/vision_bundle.mjs');
+    const {PoseLandmarker, ObjectDetector, FilesetResolver} = await import(MP + '/vision_bundle.mjs');
     const files = await FilesetResolver.forVisionTasks(MP + '/wasm');
-    const make = delegate => PoseLandmarker.createFromOptions(files, {
-      baseOptions: {modelAssetPath: MODEL, delegate}, runningMode: 'VIDEO', numPoses: 1
-    });
-    pose = await make('GPU').catch(() => make('CPU'));
-  } catch (e) { console.error(e); poseState = 'nomodel'; }
+    const gpuOrCpu = make => make('GPU').catch(() => make('CPU'));
+    pose = await gpuOrCpu(delegate => PoseLandmarker.createFromOptions(files, {
+      baseOptions: {modelAssetPath: POSE_MODEL, delegate}, runningMode: 'VIDEO', numPoses: 2
+    }));
+    modelState = 'ready';
+    det = await gpuOrCpu(delegate => ObjectDetector.createFromOptions(files, {
+      baseOptions: {modelAssetPath: OBJ_MODEL, delegate}, runningMode: 'VIDEO', scoreThreshold: .35, maxResults: 10
+    })).catch(e => (console.error(e), null));   // 음식 인식이 없어도 인물과 풍경은 계속 된다
+  } catch (e) { console.error(e); modelState = 'nomodel'; }
+}
+function findFood(now) {
+  const W = video.videoWidth, H = video.videoHeight;
+  return det.detectForVideo(video, now).detections
+    .filter(d => FOOD.has(d.categories[0]?.categoryName))
+    .map(d => d.boundingBox)
+    .map(b => ({x: b.originX / W, y: b.originY / H, w: b.width / W, h: b.height / H}));
+}
+const hc = document.createElement('canvas'); hc.width = 32; hc.height = 64;
+const hx = hc.getContext('2d', {willReadFrequently: true});
+function findHorizon() {
+  hx.drawImage(video, 0, 0, 32, 64);
+  return horizonRow(hx.getImageData(0, 0, 32, 64).data, 32, 64);
 }
 
-let cur = '', cand = '', since = 0, last = 0;
+// ── 화면 ─────────────────────────────────────────────
+const MODES = ['auto', 'person', 'food', 'scene'];
+let force = 'auto', mirror = false;
+let cur = '', cand = '', since = 0, last = 0, slowAt = 0, foods = [], foodAt = -1e9, horizon = null;
+
+function judge(now) {
+  if (modelState !== 'ready') return {code: modelState};
+  const ps = force === 'auto' || force === 'person' ? pose.detectForVideo(video, now).landmarks.map(measure).filter(Boolean) : [];
+  if (force === 'person' || (force === 'auto' && ps.length)) return {mode: 'person', ...advisePeople(ps)};
+  if (now - slowAt > K.slow) {
+    slowAt = now;
+    if (det && force !== 'scene') {
+      const f = findFood(now);
+      if (f.length) { foods = f; foodAt = now; } else if (now - foodAt > K.sticky) foods = [];
+    }
+    horizon = findHorizon();
+  }
+  if (force === 'food' || (force === 'auto' && now - foodAt < K.sticky)) return {mode: 'food', ...adviseFood(foods, sens.flat)};
+  return {mode: 'scene', ...adviseScene(horizon)};
+}
 function show(a, now) {
   if (a.code !== cand) { cand = a.code; since = now; }
   if (a.code !== cur && (now - since > K.hold || !cur)) {
@@ -234,25 +379,29 @@ function show(a, now) {
   const b = a.box, el = $('box');
   el.hidden = !b;
   if (b) {
-    Object.assign(el.style, {left: b.x * 100 + '%', top: b.y * 100 + '%', width: b.w * 100 + '%', height: b.h * 100 + '%'});
-    el.classList.toggle('ok', a.code === 'ok');
+    Object.assign(el.style, {left: (mirror ? 1 - b.x - b.w : b.x) * 100 + '%', top: b.y * 100 + '%', width: b.w * 100 + '%', height: b.h * 100 + '%'});
+    el.classList.toggle('ok', TEXT[a.code][2] === 'ok');
   }
-  $('footline').hidden = a.type !== 'full';
-  $('hudR').textContent = TYPE[a.type] ?? (pose ? '인물 없음' : 'READY');
+  $('footline').hidden = !(a.mode === 'person' && a.type === 'full');
+  $('hline').hidden = !(a.mode === 'scene' && a.hline != null);
+  if (a.hline != null) $('hline').style.top = a.hline * 100 + '%';
+  const what = a.mode === 'person' ? (a.n > 1 ? '인물 2명' : a.type ? '인물 · ' + TYPE[a.type] : '인물') : NAME[a.mode];
+  $('hud').hidden = !what; $('hud').textContent = what ?? '';
+  $('mode').textContent = force === 'auto' ? '자동' + (a.mode ? ' · ' + NAME[a.mode] : '') : NAME[force];
 }
 function frame(now) {
   requestAnimationFrame(frame);
   if (video.readyState < 2 || now - last < K.every || !$('review').hidden) return;
   last = now;
-  let a = {code: poseState};
-  if (pose) {
-    try { a = advise(pose.detectForVideo(video, now).landmarks[0]); }
-    catch (e) { console.error(e); pose = null; poseState = 'nomodel'; a = {code: 'nomodel'}; }
-  }
-  if (a.code === 'ok' && hasTilt && Math.abs(tilt) > K.tilt) a = {...a, code: 'tilt'};
+  let a;
+  try { a = judge(now); }
+  catch (e) { console.error(e); modelState = 'nomodel'; a = {code: 'nomodel'}; }
+  if (TEXT[a.code][2] === 'ok' && sens.rollOk && Math.abs(sens.roll) > K.tilt) a = {...a, code: 'tilt'};
   show(a, now);
 }
+$('mode').onclick = () => { force = MODES[(MODES.indexOf(force) + 1) % MODES.length]; cur = ''; foods = []; foodAt = -1e9; $('mode').textContent = NAME[force]; };
 
+// ── 카메라 ───────────────────────────────────────────
 const CAM_ERR = {
   insecure: ['HTTPS 주소에서만 카메라를 쓸 수 있어요', '주소가 https:// 로 시작하는지 확인해 주세요.'],
   NotAllowedError: ['카메라 권한이 꺼져 있어요', '브라우저의 사이트 설정에서 카메라를 허용한 뒤 다시 눌러 주세요.'],
@@ -261,32 +410,49 @@ const CAM_ERR = {
 };
 function camFail(name) {
   const [main, sub] = CAM_ERR[name] ?? ['카메라를 켜지 못했어요', '잠시 뒤 다시 눌러 주세요.'];
-  $('main').textContent = main; $('sub').textContent = sub; $('banner').dataset.state = 'warn';
-  $('start').disabled = false; $('start').textContent = '다시 시도';
+  $('main').textContent = main; $('sub').textContent = sub; $('banner').dataset.state = 'warn'; cur = '';
+  $('start').hidden = false; $('start').disabled = false; $('start').textContent = '다시 시도';
+}
+let facing = 'environment', started = false;
+async function openCam() {
+  video.srcObject?.getTracks().forEach(t => t.stop());   // iOS는 앞 카메라를 놓아야 다른 카메라가 열린다
+  // ponytail: 저장되는 사진은 영상 프레임 해상도다. 더 큰 사진이 필요하면 ImageCapture.takePhoto를 쓰되 화각이 미리보기와 달라질 수 있다.
+  const stream = await navigator.mediaDevices.getUserMedia({
+    audio: false, video: {facingMode: {ideal: facing}, width: {ideal: 3840}, height: {ideal: 2160}}
+  });
+  video.srcObject = stream;
+  await video.play();
+  // 카메라가 하나뿐인 기기는 요청과 다른 쪽이 열릴 수 있어 실제 방향을 읽는다
+  mirror = (stream.getVideoTracks()[0].getSettings().facingMode ?? facing) === 'user';
+  $('shot').classList.toggle('mirror', mirror);
+  $('flip').textContent = facing === 'user' ? '후면으로' : '전면으로';
 }
 $('start').onclick = async () => {
   $('start').disabled = true;
   motion();   // iOS는 탭한 그 순간에 요청해야 권한 창이 뜬다
   if (!navigator.mediaDevices?.getUserMedia) return camFail('insecure');
-  try {
-    // ponytail: 저장되는 사진은 영상 프레임 해상도다. 더 큰 사진이 필요하면 ImageCapture.takePhoto를 쓰되 화각이 미리보기와 달라질 수 있다.
-    video.srcObject = await navigator.mediaDevices.getUserMedia({
-      audio: false, video: {facingMode: {ideal: 'environment'}, width: {ideal: 3840}, height: {ideal: 2160}}
-    });
-    await video.play();
-  } catch (e) { return camFail(e.name); }
-  $('start').hidden = true; $('shutter').disabled = false;
+  try { await openCam(); } catch (e) { return camFail(e.name); }
+  $('start').hidden = true;
+  $('shutter').disabled = $('flip').disabled = $('mode').disabled = false;
   $('banner').dataset.state = 'idle';
-  requestAnimationFrame(frame);
-  loadPose();
+  if (!started) { started = true; requestAnimationFrame(frame); loadModels(); }
+};
+$('flip').onclick = async () => {
+  $('flip').disabled = true;
+  facing = facing === 'user' ? 'environment' : 'user';
+  try { await openCam(); } catch (e) { camFail(e.name); }
+  $('flip').disabled = false;
 };
 const fit = () => video.videoWidth && $('shot').style.setProperty('--ar', video.videoWidth / video.videoHeight);
 video.addEventListener('loadedmetadata', fit); video.addEventListener('resize', fit);
 
+// ── 촬영과 저장 ───────────────────────────────────────
 let blob = null;
 $('shutter').onclick = () => {
   const c = document.createElement('canvas'); c.width = video.videoWidth; c.height = video.videoHeight;
-  c.getContext('2d').drawImage(video, 0, 0);
+  const x = c.getContext('2d');
+  if (mirror) { x.translate(c.width, 0); x.scale(-1, 1); }   // 셀카는 화면에 보인 그대로 저장
+  x.drawImage(video, 0, 0);
   $('flash').classList.remove('go'); void $('flash').offsetWidth; $('flash').classList.add('go');
   c.toBlob(b => {
     if (!b) return;
